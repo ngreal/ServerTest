@@ -1,0 +1,67 @@
+name: CI-ubuntu
+
+on: 
+  schedule:
+    - cron: "0 1,7,13,19 * * *"  # Runs every 6 hours
+  push: 
+    branches: 
+      - main 
+    paths:
+      - '.github/workflows/CI-ubuntu.yml'
+      - 'config/ubuntu-release.flag'
+  pull_request:  
+  workflow_dispatch:  
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true  
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04 
+    timeout-minutes: 350 
+
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+    - name: Keep workflow alive
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} 
+      run: |
+        # Enables the current workflow using its runtime reference to prevent 60-day cron suspension
+        gh workflow enable "CI-ubuntu.yml" --repo "${{ github.repository }}"
+
+    - name: Delete workflow old
+      uses: Mattraks/delete-workflow-runs@v2
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+        repository: ${{ github.repository }}
+        # workflow_id: ${{ github.workflow_ref }}
+        retain_days: 0 
+        keep_minimum_runs: 0
+        delete_run_by_conclusion_pattern: all
+
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ secrets.REPO }} 
+        token: ${{ secrets.GH_PAT }} 
+        path: .
+
+    - name: Install
+      run: |
+        set -e
+        bash ./ubuntu/install.sh >/dev/null 2>&1
+
+    - name: Start
+      env: # Fixed: Corrected indentation to 6 spaces
+        R_TOKEN: ${{ secrets.R_TOKEN }}  
+        V_SRV: ${{ secrets.V_SRV }}          
+        V_KEY: ${{ secrets.V_KEY }}  
+        V_HOST: ${{ secrets.V_HOST11 }}  
+      run: |
+        set -e
+        bash ./ubuntu/start.sh >/dev/null 2>&1
+

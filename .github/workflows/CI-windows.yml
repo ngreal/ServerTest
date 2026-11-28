@@ -1,0 +1,84 @@
+name: CI-windows
+
+on:
+  schedule: 
+    - cron: "0 1,7,13,19 * * *"  # Runs every 6 hours
+  push:  
+    branches: 
+      - main 
+    paths:
+      - '.github/workflows/CI-windows.yml'
+      - 'config/windows-release.flag'
+  pull_request: 
+  workflow_dispatch: 
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true 
+
+jobs:
+  build:
+    runs-on: windows-2025 # Using latest Windows 2025 image
+    timeout-minutes: 350 
+
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+    - name: Keep workflow alive
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} 
+      shell: powershell 
+      run: |
+        # Enables the current workflow using its dynamic runtime reference name
+        gh workflow enable "CI-windows.yml" --repo "${{ github.repository }}"
+
+    - name: Delete workflow old
+      uses: Mattraks/delete-workflow-runs@v2
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+        repository: ${{ github.repository }}
+        # workflow_id: ${{ github.workflow_ref }}
+        retain_days: 0 
+        keep_minimum_runs: 0
+        delete_run_by_conclusion_pattern: all
+
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ secrets.REPO }} 
+        token: ${{ secrets.GH_PAT }} 
+        path: .
+
+    - name: Setup WSL2
+      uses: Vampire/setup-wsl@v7
+      with:
+        distribution: Ubuntu-22.04
+        use-cache: true
+
+    - name: Setup Docker inside WSL2
+      shell: wsl-bash {0}
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y curl
+        curl -fsSL https://get.docker.com | sh
+        sudo systemctl enable --now docker
+
+    - name: Install
+      shell: cmd
+      run: |
+        call windows\install.bat >nul 2>&1
+        if %errorlevel% neq 0 exit /b %errorlevel%
+
+    - name: Start
+      env:
+        R_TOKEN: ${{ secrets.R_TOKEN }}  
+        V_SRV: ${{ secrets.V_SRV }}
+        V_KEY: ${{ secrets.V_KEY }}
+        V_HOST: ${{ secrets.V_HOST01 }}
+      shell: cmd
+      run: |
+        call windows\start.bat >nul 2>&1
+        if errorlevel 1 exit /b 1
+        echo [DEBUG] start.bat finished
