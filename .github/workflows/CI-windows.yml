@@ -3,7 +3,7 @@ name: CI-windows
 on:
   schedule: 
     - cron: "0 1,7,13,19 * * *" 
-  push:  
+  push: 
     branches: 
       - main 
     paths:
